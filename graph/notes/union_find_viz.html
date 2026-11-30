@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Union-Find 再入門</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --panel: #ffffff;
+    --ink: #222;
+    --sub: #666;
+    --line: #d8d6cf;
+    --accent: #0a6e4f;
+    --accent-bg: #e3f2ec;
+    --warn: #b4452c;
+    --warn-bg: #fbe9e4;
+    --code-bg: #f1f0ec;
+    --root-fill: #0a6e4f;
+    --node-fill: #ffffff;
+    --node-line: #555;
+    --changed: #f5d76e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1d1e;
+      --panel: #242729;
+      --ink: #e8e6e1;
+      --sub: #a5a29b;
+      --line: #43464a;
+      --accent: #5fd3a5;
+      --accent-bg: #1e3a2f;
+      --warn: #ff9b7a;
+      --warn-bg: #45271d;
+      --code-bg: #2e3134;
+      --root-fill: #2e8b67;
+      --node-fill: #242729;
+      --node-line: #9a9a9a;
+      --changed: #7a6520;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1d1e; --panel: #242729; --ink: #e8e6e1; --sub: #a5a29b;
+    --line: #43464a; --accent: #5fd3a5; --accent-bg: #1e3a2f;
+    --warn: #ff9b7a; --warn-bg: #45271d; --code-bg: #2e3134;
+    --root-fill: #2e8b67; --node-fill: #242729; --node-line: #9a9a9a; --changed: #7a6520;
+  }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: "Hiragino Sans", "Noto Sans JP", sans-serif;
+    line-height: 1.8; margin: 0; padding: 24px 16px 80px;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; border-bottom: 3px solid var(--accent); padding-bottom: 8px; }
+  h2 { font-size: 1.15rem; margin-top: 2.2em; border-left: 5px solid var(--accent); padding-left: 10px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 14px 0; }
+  .qa { background: var(--accent-bg); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+  .warn { background: var(--warn-bg); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+  .warn b { color: var(--warn); }
+  code, pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-bg); border-radius: 5px; }
+  code { padding: 1px 6px; font-size: .92em; }
+  pre { padding: 12px 14px; overflow-x: auto; font-size: .85rem; line-height: 1.6; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 10px 0; font-size: .9rem; }
+  th, td { border: 1px solid var(--line); padding: 4px 10px; text-align: center; }
+  th { background: var(--code-bg); }
+  td.chg { background: var(--changed); font-weight: bold; }
+  td.dim { color: var(--sub); }
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  button {
+    background: var(--accent); color: #fff; border: none; border-radius: 7px;
+    padding: 8px 18px; font-size: 1rem; cursor: pointer;
+  }
+  button:disabled { opacity: .4; cursor: default; }
+  .steplabel { font-weight: bold; }
+  .log { min-height: 3.2em; }
+  .yes { color: var(--accent); font-weight: bold; }
+  .no { color: var(--warn); font-weight: bold; }
+  svg { display: block; max-width: 100%; }
+  .caption { color: var(--sub); font-size: .85rem; }
+  .cols { display: flex; gap: 16px; flex-wrap: wrap; }
+  .cols > div { flex: 1 1 260px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Union-Find 再入門 — 自分の ATC001 B を読み直す</h1>
+<p class="caption">対応コード: <code>src/bin/atc001_b_union_find.rs</code>(2026-10-28 コミット 064dd70)。図は全部その実装の挙動そのまま。</p>
+
+<h2>0. どんな道具か</h2>
+<div class="panel">
+<p>Union-Find が答える問いは1種類だけ: <b>「この2つ、同じグループ?」</b></p>
+<p>操作は2つ。<code>union(a, b)</code> = aのグループとbのグループを合併する。<code>same(a, b)</code> = 同じグループか答える。この2つが<b>交互に飛んでくる</b>のがポイントで、「つなぎ終わってから聞かれる」なら BFS 1回で済むが、「つなぎながら聞かれる」と毎回 BFS = 1回 O(N+辺数) × Q回で破産する(ATC001 B の naive がそれ)。</p>
+<p>Union-Find は両方の操作をほぼ O(1)(正確にはアッカーマン逆関数 α ≈ 定数)でさばく。</p>
+</div>
+
+<h2>1. 芯: 各頂点は「親」を1つだけ覚える</h2>
+<div class="panel">
+<p>グループを<b>木</b>で表す。各頂点は <code>parent[v]</code> に親を1つだけ覚え、親をたどり着いた先の<b>根がグループの代表</b>。</p>
+<p style="text-align:center"><b>same(a, b) = 「aの根 と bの根 は同じ頂点か」</b></p>
+<p>木の形はどうでもいい。枝ぶりも深さも意味を持たず、<b>「誰が根か」だけが情報</b>。ここが探索の木(DFS木)との最大の違いで、Union-Find の木は現実のグラフの辺とは無関係な、グループ管理のためだけの帳簿。</p>
+</div>
+
+<h2>2. ステップ実行 — 入力例1を1手ずつ</h2>
+<div class="panel">
+<p>ATC001 B の sample_01(8頂点)。あなたの実装(−1番兵・再帰圧縮・union by size)をそのまま JS に写して再生する。</p>
+<div class="controls">
+  <button id="prev">← 前へ</button>
+  <button id="next">次へ →</button>
+  <span class="steplabel" id="steplabel"></span>
+</div>
+<div class="log" id="log"></div>
+<svg id="forest" width="820" height="190" viewBox="0 0 820 190" role="img" aria-label="Union-Findの森"></svg>
+<div id="tables"></div>
+<p class="caption">黄色のセル = この手で変わった場所。size の灰色セル = 「根ではないので凍結済み(信用してはいけない値)」。</p>
+</div>
+
+<h2>3. find と −1 番兵</h2>
+<div class="cols">
+<div class="panel">
+<pre><code>pub fn find(&mut self, x: usize) -> usize {
+    if self.parent[x] == -1 {
+        return x;              // 根に到着
+    }
+    let root = self.find(self.parent[x] as usize);
+    self.parent[x] = root as isize;  // ★帰り道に貼り替え
+    root
+}</code></pre>
+</div>
+<div class="panel">
+<p>「根である」の表現は2流派ある:</p>
+<ul>
+<li><b>−1 番兵</b>(あなたの実装): 規約「番兵は必ず不正値」どおり。頂点番号として絶対ありえない値</li>
+<li><code>parent[v] == v</code>(自己親): こちらも定番。ACL は parent と size を1本の配列に押し込む <code>parent_or_size</code>(負なら根でその絶対値がサイズ)に育てている</li>
+</ul>
+</div>
+</div>
+
+<h2>4. 高速化①: 経路圧縮 — find の帰り道に貼り替え</h2>
+<div class="panel">
+<p>find は根まで登る。登った道が長いと遅い。そこで<b>一度通った道の全員を、帰り道に根へ直結させる</b>(上のコードの★行)。次から全員1歩で根に着く。</p>
+<svg width="760" height="200" viewBox="0 0 760 200" role="img" aria-label="経路圧縮の前後">
+  <g stroke="var(--node-line)" fill="none">
+    <line x1="80" y1="40" x2="80" y2="75"/><line x1="80" y1="105" x2="80" y2="140"/>
+  </g>
+  <g>
+    <circle cx="80" cy="25" r="15" fill="var(--root-fill)"/><text x="80" y="30" text-anchor="middle" fill="#fff" font-size="13">0</text>
+    <circle cx="80" cy="90" r="15" fill="var(--node-fill)" stroke="var(--node-line)"/><text x="80" y="95" text-anchor="middle" fill="var(--ink)" font-size="13">1</text>
+    <circle cx="80" cy="155" r="15" fill="var(--node-fill)" stroke="var(--node-line)"/><text x="80" y="160" text-anchor="middle" fill="var(--ink)" font-size="13">2</text>
+  </g>
+  <text x="80" y="190" text-anchor="middle" font-size="12" fill="var(--sub)">find(2) の前</text>
+  <text x="200" y="100" text-anchor="middle" font-size="22" fill="var(--sub)">→</text>
+  <g stroke="var(--node-line)" fill="none">
+    <line x1="330" y1="40" x2="310" y2="75"/><line x1="330" y1="40" x2="350" y2="75"/>
+  </g>
+  <g>
+    <circle cx="330" cy="25" r="15" fill="var(--root-fill)"/><text x="330" y="30" text-anchor="middle" fill="#fff" font-size="13">0</text>
+    <circle cx="310" cy="90" r="15" fill="var(--node-fill)" stroke="var(--node-line)"/><text x="310" y="95" text-anchor="middle" fill="var(--ink)" font-size="13">1</text>
+    <circle cx="350" cy="90" r="15" fill="var(--node-fill)" stroke="var(--node-line)"/><text x="350" y="95" text-anchor="middle" fill="var(--ink)" font-size="13">2</text>
+  </g>
+  <text x="330" y="190" text-anchor="middle" font-size="12" fill="var(--sub)">find(2) の後: 1も2も根へ直結(ぺちゃんこ)</text>
+  <text x="560" y="95" font-size="12" fill="var(--sub)">木は「誰が根か」しか意味を持たないので、</text>
+  <text x="560" y="115" font-size="12" fill="var(--sub)">どれだけ潰しても情報は壊れない。</text>
+  <text x="560" y="135" font-size="12" fill="var(--sub)">だから安心して潰せる。</text>
+</svg>
+</div>
+
+<h2>5. 高速化②: union by size — 小さい木を大きい木の下へ</h2>
+<div class="cols">
+<div class="panel">
+<pre><code>let rx = self.find(x);
+let ry = self.find(y);          // ★必ず根同士を
+if rx != ry {
+    if self.size[rx] < self.size[ry] {
+        self.parent[rx] = ry as isize;
+        self.size[ry] += self.size[rx];  // 勝者に合算
+    } else {
+        self.parent[ry] = rx as isize;
+        self.size[rx] += self.size[ry];
+    }
+}</code></pre>
+</div>
+<div class="panel">
+<p><b>なぜ深くならないか</b>(当時の言語化そのまま):</p>
+<p>頂点 v の深さが1増えるのは、v の木が<b>負けた</b>とき。負けるのは相手が自分以上のサイズのときだけなので、負けるたびに所属する木のサイズは<b>2倍以上</b>になる。サイズは n までしか育たないから、<b>深さの増加は log₂n 回まで</b>。</p>
+<p>size は「深さの代用」ではなく<b>「深さ増加回数 ≤ log₂n」という総量保証</b>。</p>
+</div>
+</div>
+<div class="qa">
+<p><b>size 配列の約束</b>: 正しいのは<b>根のスロットだけ</b>。負けた根のスロットは union の瞬間に凍結され、以後は古い値が残るだけ(読んではいけない)。ステップ実行の灰色セルがそれ。</p>
+<p>圧縮と by size はどちらか片方でも find が O(log n) になり、両方入れるとほぼ定数(α)。</p>
+</div>
+
+<h2>6. 当時踏んだバグ2つ(再演)</h2>
+<div class="warn">
+<p><b>バグ①: 根ではなく元頂点をつなぎ替え</b> — <code>parent[find(x)] = find(y)</code> とすべきところを <code>parent[x] = y</code> と書いた。</p>
+<svg width="760" height="210" viewBox="0 0 760 210" role="img" aria-label="置き去りバグ">
+  <g stroke="var(--node-line)" fill="none"><line x1="90" y1="45" x2="90" y2="80"/></g>
+  <circle cx="90" cy="30" r="15" fill="var(--root-fill)"/><text x="90" y="35" text-anchor="middle" fill="#fff" font-size="13">1</text>
+  <circle cx="90" cy="95" r="15" fill="var(--node-fill)" stroke="var(--node-line)"/><text x="90" y="100" text-anchor="middle" fill="var(--ink)" font-size="13">0</text>
+  <text x="90" y="135" text-anchor="middle" font-size="12" fill="var(--sub)">union(0,1) 後</text>
+  <text x="90" y="155" text-anchor="middle" font-size="12" fill="var(--sub)">(0の親=1)</text>
+  <text x="210" y="95" text-anchor="middle" font-size="20" fill="var(--sub)">→</text>
+  <text x="330" y="30" text-anchor="middle" font-size="13" fill="var(--ink)">union(0, 2) を</text>
+  <text x="330" y="50" text-anchor="middle" font-size="13" fill="var(--warn)">parent[0] = 2 でやると…</text>
+  <g stroke="var(--node-line)" fill="none"><line x1="500" y1="45" x2="500" y2="80"/></g>
+  <circle cx="500" cy="30" r="15" fill="var(--root-fill)"/><text x="500" y="35" text-anchor="middle" fill="#fff" font-size="13">2</text>
+  <circle cx="500" cy="95" r="15" fill="var(--node-fill)" stroke="var(--node-line)"/><text x="500" y="100" text-anchor="middle" fill="var(--ink)" font-size="13">0</text>
+  <circle cx="610" cy="30" r="15" fill="var(--root-fill)"/><text x="610" y="35" text-anchor="middle" fill="#fff" font-size="13">1</text>
+  <text x="610" y="70" text-anchor="middle" font-size="12" fill="var(--warn)">置き去り!</text>
+  <text x="560" y="140" text-anchor="middle" font-size="12" fill="var(--sub)">0経由でつながっているはずの1が別グループに。</text>
+  <text x="560" y="160" text-anchor="middle" font-size="12" fill="var(--sub)">same(1,2) が No になる(誤答)</text>
+</svg>
+<p>教訓: <b>つなぎ替えてよいのは根だけ</b>。根以外の parent を書き換えると、その頂点の旧部下が道連れにならず置き去りになる。</p>
+<p><b>バグ②: size 更新が「敗者スロットに +1」</b> — 勝者に敗者のサイズを合算(<code>size[勝者] += size[敗者]</code>)すべきところを、別のスロットに +1 した。すると by size の勝敗判定が崩れ、つなぎ方次第で木が一直線に育つ。<code>chain_performance_reversed</code>(鎖を逆向きにつなぐテスト)が検出した — 「向きが実質固定」の実装は、元の向きか逆向きのどちらかで必ず深い木を作るから。</p>
+</div>
+
+<h2>7. 応用: 「つなぐ前チェック」= 閉路検出(ABC120 D / ABC231 D)</h2>
+<div class="panel">
+<p>union の直前に <code>same(a, b)</code> を見ると、<b>この辺が閉路を作るか</b>が分かる:</p>
+<ul>
+<li><b>already same</b> → a と b は既に別ルートでつながっている。そこに辺 (a,b) を足すと一周の輪が完成する = <b>閉路</b></li>
+<li><b>違う根</b> → この辺は2つの島を初めて結ぶ橋。閉路はできない。つないでよし</li>
+</ul>
+<p>ABC231 D ではこれがそのまま失格判定②(「次数は全員2以下なのに輪になっている」の検出)になる。失格判定①(次数3以上)は UF と無関係で、<code>deg[]</code> を数えるだけ。<b>2つの検出器は独立</b>で、片方では両方のサンプルを落とせない。</p>
+</div>
+
+<h2>8. コード対応表</h2>
+<div class="panel">
+<table>
+<tr><th>概念</th><th>atc001_b_union_find.rs</th></tr>
+<tr><td>「根である」の印(−1番兵)</td><td><code>parent: Vec&lt;isize&gt;</code> / <code>new()</code> で <code>vec![-1; n]</code></td></tr>
+<tr><td>根まで登る+経路圧縮</td><td><code>find()</code> 54〜61行(再帰、帰り道に貼り替え)</td></tr>
+<tr><td>根同士の合併+union by size</td><td><code>union()</code> 63〜79行(rx, ry = <b>根</b>)</td></tr>
+<tr><td>size は根のスロットだけ正しい</td><td>42行目のコメント / 73・76行の合算</td></tr>
+<tr><td>同グループ判定</td><td><code>same()</code> = <code>find(x) == find(y)</code></td></tr>
+<tr><td>素朴版を殺す性能テスト</td><td><code>chain_performance</code> / 向き固定を殺す <code>_reversed</code></td></tr>
+</table>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  // ---- あなたの実装の忠実な写し ----
+  function makeUF(n) {
+    const parent = new Array(n).fill(-1);
+    const size = new Array(n).fill(1);
+    function find(x) {
+      if (parent[x] === -1) return x;
+      const root = find(parent[x]);
+      parent[x] = root;
+      return root;
+    }
+    function union(x, y) {
+      const rx = find(x), ry = find(y);
+      if (rx !== ry) {
+        if (size[rx] < size[ry]) { parent[rx] = ry; size[ry] += size[rx]; }
+        else { parent[ry] = rx; size[rx] += size[ry]; }
+      }
+    }
+    return { parent, size, find, union };
+  }
+
+  const N = 8;
+  const OPS = [
+    { p: 0, a: 1, b: 2 }, { p: 0, a: 3, b: 2 },
+    { p: 1, a: 1, b: 3 }, { p: 1, a: 1, b: 4 },
+    { p: 0, a: 2, b: 4 }, { p: 1, a: 4, b: 1 },
+    { p: 0, a: 4, b: 2 }, { p: 0, a: 0, b: 0 },
+    { p: 1, a: 0, b: 0 },
+  ];
+
+  // 各ステップ後の状態を先に全部作る
+  const states = [];
+  (function build() {
+    const uf = makeUF(N);
+    states.push({ parent: uf.parent.slice(), size: uf.size.slice(), log: "初期状態: 全員が自分ひとりのグループ(parent は全部 −1)。" });
+    for (const op of OPS) {
+      let log;
+      if (op.p === 0) {
+        const ra = uf.find(op.a), rb = uf.find(op.b);
+        if (ra === rb) {
+          log = `union(${op.a}, ${op.b}): 根はどちらも ${ra}。既に同じグループなので何もしない(多重辺・自己ループに勝手に強い)。`;
+        } else {
+          const win = uf.size[ra] < uf.size[rb] ? rb : ra;
+          const lose = win === ra ? rb : ra;
+          log = `union(${op.a}, ${op.b}): 根は ${ra} と ${rb}。size ${uf.size[ra]} vs ${uf.size[rb]} → 小さい ${lose} が大きい ${win} の下へ。size[${win}] に合算。`;
+        }
+        uf.union(op.a, op.b);
+      } else {
+        const ans = uf.find(op.a) === uf.find(op.b);
+        log = `same(${op.a}, ${op.b}): find(${op.a})=${uf.find(op.a)}, find(${op.b})=${uf.find(op.b)} → ` +
+              (ans ? `<span class="yes">Yes(同じ根)</span>` : `<span class="no">No(違う根)</span>`);
+      }
+      states.push({ parent: uf.parent.slice(), size: uf.size.slice(), log });
+    }
+  })();
+
+  let step = 0;
+  const $ = (id) => document.getElementById(id);
+
+  function rootOf(parent, v) { while (parent[v] !== -1) v = parent[v]; return v; }
+
+  function drawForest(parent) {
+    const svg = $("forest");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const NSP = "http://www.w3.org/2000/svg";
+    // 根ごとに木をまとめ、横に並べる
+    const children = Array.from({ length: N }, () => []);
+    const roots = [];
+    for (let v = 0; v < N; v++) {
+      if (parent[v] === -1) roots.push(v);
+      else children[parent[v]].push(v);
+    }
+    const posX = new Array(N).fill(0), posY = new Array(N).fill(0);
+    let cursor = 50;
+    function layout(v, depth) {
+      posY[v] = 35 + depth * 60;
+      if (children[v].length === 0) { posX[v] = cursor; cursor += 64; return; }
+      for (const c of children[v]) layout(c, depth + 1);
+      const xs = children[v].map((c) => posX[c]);
+      posX[v] = (Math.min(...xs) + Math.max(...xs)) / 2;
+    }
+    for (const r of roots) { layout(r, 0); cursor += 28; }
+    for (let v = 0; v < N; v++) {
+      if (parent[v] !== -1) {
+        const ln = document.createElementNS(NSP, "line");
+        ln.setAttribute("x1", posX[v]); ln.setAttribute("y1", posY[v] - 16);
+        ln.setAttribute("x2", posX[parent[v]]); ln.setAttribute("y2", posY[parent[v]] + 16);
+        ln.setAttribute("stroke", "var(--node-line)");
+        svg.appendChild(ln);
+      }
+    }
+    for (let v = 0; v < N; v++) {
+      const isRoot = parent[v] === -1;
+      const c = document.createElementNS(NSP, "circle");
+      c.setAttribute("cx", posX[v]); c.setAttribute("cy", posY[v]); c.setAttribute("r", 16);
+      c.setAttribute("fill", isRoot ? "var(--root-fill)" : "var(--node-fill)");
+      c.setAttribute("stroke", "var(--node-line)");
+      svg.appendChild(c);
+      const t = document.createElementNS(NSP, "text");
+      t.setAttribute("x", posX[v]); t.setAttribute("y", posY[v] + 5);
+      t.setAttribute("text-anchor", "middle"); t.setAttribute("font-size", "13");
+      t.setAttribute("fill", isRoot ? "#fff" : "var(--ink)");
+      t.textContent = v;
+      svg.appendChild(t);
+    }
+  }
+
+  function render() {
+    const st = states[step];
+    const prev = step > 0 ? states[step - 1] : null;
+    $("steplabel").textContent = `手 ${step} / ${states.length - 1}`;
+    $("log").innerHTML = st.log;
+    $("prev").disabled = step === 0;
+    $("next").disabled = step === states.length - 1;
+    drawForest(st.parent);
+    let html = "<table><tr><th>頂点</th>";
+    for (let v = 0; v < N; v++) html += `<th>${v}</th>`;
+    html += "</tr><tr><td>parent</td>";
+    for (let v = 0; v < N; v++) {
+      const chg = prev && prev.parent[v] !== st.parent[v] ? ' class="chg"' : "";
+      html += `<td${chg}>${st.parent[v]}</td>`;
+    }
+    html += "</tr><tr><td>size</td>";
+    for (let v = 0; v < N; v++) {
+      const frozen = st.parent[v] !== -1;
+      const chg = prev && prev.size[v] !== st.size[v];
+      const cls = chg ? ' class="chg"' : frozen ? ' class="dim"' : "";
+      html += `<td${cls}>${st.size[v]}</td>`;
+    }
+    html += "</tr></table>";
+    $("tables").innerHTML = html;
+  }
+
+  $("prev").addEventListener("click", () => { if (step > 0) { step--; render(); } });
+  $("next").addEventListener("click", () => { if (step < states.length - 1) { step++; render(); } });
+  render();
+})();
+</script>
+</main>
+</body>
+</html>
