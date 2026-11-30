@@ -19,14 +19,14 @@
 fn resolve(n: usize, edges: &[(usize, usize)]) -> String {
     let edges: Vec<(usize, usize)> = edges.iter().map(|&(x, y)| (x - 1, y - 1)).collect();
 
-    let mut dec = vec![0; n];
+    let mut deg = vec![0; n];
     let mut uf = UnionFind::new(n);
 
     for &(x, y) in edges.iter() {
-        dec[x] += 1;
-        dec[y] += 1;
+        deg[x] += 1;
+        deg[y] += 1;
 
-        if dec[x] > 2 || dec[y] > 2 {
+        if deg[x] > 2 || deg[y] > 2 {
             return "No".to_string();
         }
         if uf.same(x, y) {
