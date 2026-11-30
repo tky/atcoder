@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vec とスライス</title>
+<style>
+  :root {
+    --bg: #fafaf7; --panel: #ffffff; --ink: #222; --sub: #666;
+    --line: #d8d6cf; --accent: #0a6e4f; --accent-bg: #e3f2ec;
+    --warn: #b4452c; --warn-bg: #fbe9e4; --code-bg: #f1f0ec;
+    --heap: #efe9d8; --owned: #0a6e4f; --borrowed: #b4722c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1d1e; --panel: #242729; --ink: #e8e6e1; --sub: #a5a29b;
+      --line: #43464a; --accent: #5fd3a5; --accent-bg: #1e3a2f;
+      --warn: #ff9b7a; --warn-bg: #45271d; --code-bg: #2e3134;
+      --heap: #35322a; --owned: #2e8b67; --borrowed: #c98f4e;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1d1e; --panel: #242729; --ink: #e8e6e1; --sub: #a5a29b;
+    --line: #43464a; --accent: #5fd3a5; --accent-bg: #1e3a2f;
+    --warn: #ff9b7a; --warn-bg: #45271d; --code-bg: #2e3134;
+    --heap: #35322a; --owned: #2e8b67; --borrowed: #c98f4e;
+  }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: "Hiragino Sans", "Noto Sans JP", sans-serif;
+    line-height: 1.8; margin: 0; padding: 24px 16px 80px;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; border-bottom: 3px solid var(--accent); padding-bottom: 8px; }
+  h2 { font-size: 1.15rem; margin-top: 2.2em; border-left: 5px solid var(--accent); padding-left: 10px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 14px 0; }
+  .qa { background: var(--accent-bg); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+  .warn { background: var(--warn-bg); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+  .warn b { color: var(--warn); }
+  code, pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-bg); border-radius: 5px; }
+  code { padding: 1px 6px; font-size: .92em; }
+  pre { padding: 12px 14px; overflow-x: auto; font-size: .85rem; line-height: 1.6; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; margin: 10px 0; font-size: .9rem; }
+  th, td { border: 1px solid var(--line); padding: 5px 12px; text-align: left; }
+  th { background: var(--code-bg); }
+  svg { display: block; max-width: 100%; }
+  .caption { color: var(--sub); font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Vec とスライス — 倉庫と窓</h1>
+<p class="caption">きっかけ: ABC231 D の入口変換の行「これ Vec になるんですね」。関連して典型90-026 で踏んだ <code>even[0..n/2]</code> のコンパイルエラーも回収する。</p>
+
+<h2>1. 一言でいうと</h2>
+<div class="qa">
+<p><b><code>Vec&lt;T&gt;</code> = データを所有する倉庫。<code>&amp;[T]</code>(スライス)= 誰かの倉庫を覗く窓。</b></p>
+<p>窓は自分ではデータを1バイトも持っていない。だから「まず誰かが所有し、そのあとで窓を開ける」という順序が絶対で、持ち主のいない窓は存在できない。</p>
+</div>
+
+<h2>2. メモリの絵</h2>
+<div class="panel">
+<svg width="820" height="300" viewBox="0 0 820 300" role="img" aria-label="VecとスライスのメモリI配置">
+  <!-- スタック側 -->
+  <text x="20" y="28" font-size="14" fill="var(--sub)">スタック(変数の実体)</text>
+  <!-- Vec -->
+  <rect x="20" y="45" width="230" height="78" rx="8" fill="none" stroke="var(--owned)" stroke-width="2"/>
+  <text x="32" y="68" font-size="13" fill="var(--ink)"><tspan font-weight="bold">v: Vec&lt;usize&gt;</tspan>(所有)</text>
+  <text x="32" y="90" font-size="12" fill="var(--ink)">ptr ──┐  len = 5</text>
+  <text x="32" y="110" font-size="12" fill="var(--ink)">capacity = 8</text>
+  <!-- slice -->
+  <rect x="20" y="160" width="230" height="62" rx="8" fill="none" stroke="var(--borrowed)" stroke-width="2" stroke-dasharray="6 3"/>
+  <text x="32" y="183" font-size="13" fill="var(--ink)"><tspan font-weight="bold">s: &amp;[usize]</tspan>(借用)</text>
+  <text x="32" y="205" font-size="12" fill="var(--ink)">ptr ──┐  len = 3</text>
+  <!-- ヒープ側 -->
+  <text x="400" y="28" font-size="14" fill="var(--sub)">ヒープ(データ本体)</text>
+  <rect x="380" y="45" width="400" height="56" rx="6" fill="var(--heap)" stroke="var(--line)"/>
+  <!-- cells -->
+  <g font-size="13" text-anchor="middle">
+    <rect x="385" y="52" width="46" height="42" fill="var(--panel)" stroke="var(--line)"/><text x="408" y="78" fill="var(--ink)">10</text>
+    <rect x="433" y="52" width="46" height="42" fill="var(--panel)" stroke="var(--borrowed)" stroke-width="2"/><text x="456" y="78" fill="var(--ink)">20</text>
+    <rect x="481" y="52" width="46" height="42" fill="var(--panel)" stroke="var(--borrowed)" stroke-width="2"/><text x="504" y="78" fill="var(--ink)">30</text>
+    <rect x="529" y="52" width="46" height="42" fill="var(--panel)" stroke="var(--borrowed)" stroke-width="2"/><text x="552" y="78" fill="var(--ink)">40</text>
+    <rect x="577" y="52" width="46" height="42" fill="var(--panel)" stroke="var(--line)"/><text x="600" y="78" fill="var(--ink)">50</text>
+    <rect x="625" y="52" width="46" height="42" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+    <rect x="673" y="52" width="46" height="42" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+    <rect x="721" y="52" width="46" height="42" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+  </g>
+  <text x="700" y="115" font-size="11" fill="var(--sub)">点線 = 予約済みの空き(capacity)</text>
+  <!-- 矢印 -->
+  <g stroke-width="2" fill="none">
+    <path d="M 250 84 C 320 84, 330 74, 383 74" stroke="var(--owned)" marker-end="url(#ah1)"/>
+    <path d="M 250 196 C 340 196, 380 130, 433 98" stroke="var(--borrowed)" stroke-dasharray="6 3" marker-end="url(#ah2)"/>
+  </g>
+  <defs>
+    <marker id="ah1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--owned)"/></marker>
+    <marker id="ah2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--borrowed)"/></marker>
+  </defs>
+  <text x="20" y="262" font-size="13" fill="var(--ink)">s = &amp;v[1..4] — v の倉庫の2〜4番目を覗く窓。データは1つ、見え方が2つ。</text>
+  <text x="20" y="284" font-size="13" fill="var(--ink)">倉庫を解放する責任は v だけが持つ。s が生きている間、v は倉庫を壊せない(借用チェッカの仕事)。</text>
+</svg>
+</div>
+<div class="panel">
+<table>
+<tr><th></th><th><code>Vec&lt;T&gt;</code>(倉庫)</th><th><code>&amp;[T]</code>(窓)</th></tr>
+<tr><td>中身</td><td>ptr + len + capacity</td><td>ptr + len</td></tr>
+<tr><td>データの所有</td><td>する(解放の責任も)</td><td>しない(借りて見るだけ)</td></tr>
+<tr><td>push で伸ばす</td><td>できる</td><td>できない</td></tr>
+<tr><td>作り方</td><td><code>vec![]</code> / <code>collect()</code> など(置き場を確保)</td><td><code>&amp;v</code> / <code>&amp;v[1..4]</code>(既存を指すだけ)</td></tr>
+<tr><td><code>[i]</code> / <code>iter()</code> / <code>len()</code></td><td colspan="2" style="text-align:center">どちらも同じ書き味(読むだけなら区別不要)</td></tr>
+</table>
+<p>同じ関係のペアが <code>String</code> と <code>&amp;str</code>。「所有する本体」と「覗く窓」という構図は Rust 中に繰り返し出てくる。</p>
+</div>
+
+<h2>3. 新しいデータは窓に「なれない」</h2>
+<div class="panel">
+<p>ABC231 D の入口変換:</p>
+<pre><code>fn resolve(n: usize, edges: &[(usize, usize)]) -> String {
+    let edges: Vec<(usize, usize)> =
+        edges.iter().map(|&(x, y)| (x - 1, y - 1)).collect();</code></pre>
+<p><code>map</code> は <code>(x−1, y−1)</code> という<b>新しいタプル</b>を次々作る。新しい値には置き場(持ち主)が要る。窓は置き場を持てないので、<code>collect()</code> の受け皿は所有型 <code>Vec</code> になるしかない。</p>
+<p>「collect = 名前の書ける型への実体化」の「実体化」とは、<b>ヒープに置き場を確保して持ち主になる</b>こと。この1行は「借り物の窓から読み、変換結果を自分の倉庫に入れる」と読める。</p>
+<p>ついでにこの行は古い <code>edges</code>(窓)を新しい <code>edges</code>(倉庫)で<b>シャドーイング</b>していて、「0-indexed 変換は入口で一度だけ、以後は変換済みしか見えない」を型レベルで強制している(ABC202 E の queries と同じイディオム)。</p>
+</div>
+
+<h2>4. 踏んだエラーの回収: 裸のスライスは持てない</h2>
+<div class="warn">
+<p>典型90-026 のリファクタで書いたこれはコンパイルが通らなかった:</p>
+<pre><code>let vs = if cond { even[0..(n / 2)] } else { odd[0..(n / 2)] };  // NG</code></pre>
+<p><code>even[0..n/2]</code> という式の型は <code>[usize]</code> — <code>&amp;</code> のない<b>裸のスライス</b>。これは「長さが型に書かれていない連続データそのもの」で、サイズ不定のため変数に直接持てない(コンパイラは変数のサイズを静的に知る必要がある)。</p>
+<p><b><code>&amp;</code> を付けて「窓として借りる」</b>と、実体は ptr+len の2ワードに確定するので持てるようになる:</p>
+<pre><code>let vs = if cond { &even[0..(n / 2)] } else { &odd[0..(n / 2)] };  // OK: &[usize]</code></pre>
+<p>つまりあのエラーの正体は「窓は参照としてしか持てない」だった。</p>
+</div>
+
+<h2>5. 使い分けの指針</h2>
+<div class="qa">
+<p><b>読むだけの引数は <code>&amp;[T]</code> で受ける</b> — 受け入れが一番広い。呼び出し側は配列(<code>&amp;[(1,3),(2,3)]</code>)でも <code>&amp;vec</code> でも渡せる(<code>&amp;Vec&lt;T&gt;</code> は自動で <code>&amp;[T]</code> に変換される)。テストがサンプルを配列リテラルで書けるのはこのおかげ。</p>
+<p><b>作る・返す・伸ばすときは <code>Vec&lt;T&gt;</code></b> — 新しいデータには持ち主が要る。resolve の返り値が <code>Vec</code> なのも同じ理由(関数を抜けたあともデータが生きている必要がある → 窓では返せない)。</p>
+<p>意識するのはこの2箇所だけ。読む側のコード(<code>for &amp;x in xs.iter()</code>、<code>xs[i]</code>、<code>xs.len()</code>)はどちらでも同じに書ける。</p>
+</div>
+
+<h2>6. 雛形の型シグネチャを読み直す</h2>
+<div class="panel">
+<pre><code>//        借りて読むだけ ─────────────┐            新しく作って返す ─┐
+fn resolve(n: usize, edges: &[(usize, usize)], ...) -> Vec<usize></code></pre>
+<p>いつもの resolve の形は「入力は窓で借り、出力は倉庫ごと渡す」。この非対称は偶然ではなく、所有の原則(読むだけなら借りる/作ったものは持ち主ごと渡す)そのもの。</p>
+</div>
+
+<h2>7. iter() が要るとき・要らないとき</h2>
+<div class="panel">
+<p><code>for x in 何か</code> は「何か」を自動でイテレータに変換してから回す。だから <code>for</code> の中では <code>.iter()</code> は省略できる — ただし<b>何を渡すかで出てくるものが変わる</b>:</p>
+<table>
+<tr><th>書き方</th><th>出てくるもの</th><th>ループ後の元データ</th></tr>
+<tr><td><code>for x in &amp;v</code> / <code>for x in v.iter()</code></td><td>参照 <code>&amp;T</code>(覗くだけ)</td><td>無事(窓で見ただけ)</td></tr>
+<tr><td><code>for x in v</code>(所有型を裸で)</td><td>値 <code>T</code> そのもの</td><td><b>消える</b>(倉庫ごと食べた)</td></tr>
+<tr><td><code>for x in 0..n</code></td><td>値(Range は使い捨ての数列)</td><td>—</td></tr>
+</table>
+<p>実例(どれも自分のコード):</p>
+<pre><code>for &(t, e, x) in queries { ... }   // queries: &[...](窓)→ 参照が出る。&パターンで剥がす
+for &to in g[v].iter() { ... }      // .iter() 明示。&g[v] と同じ意味
+for (u, d) in queries { ... }       // 所有Vecを裸で → 値が出る(&不要)。ただしループ後 queries は使えない</code></pre>
+<p><b><code>.iter()</code> を明示しなければならないのはメソッドチェーンの先頭</b>。<code>for</code> の自動変換はチェーンには効かないので、自分で窓(<code>.iter()</code>)か倉庫ごと(<code>.into_iter()</code>)を選んで変換してから <code>map</code> / <code>filter</code> を繋ぐ:</p>
+<pre><code>edges.iter().map(|&(x, y)| (x - 1, y - 1)).collect()
+dist.iter().filter(|&&v| v != usize::MAX).max()</code></pre>
+<p>まとめ: <code>for</code> では省略可(<code>&amp;</code> を付けるかだけ選ぶ)、チェーンの先頭では明示必須。</p>
+</div>
+</main>
+</body>
+</html>
