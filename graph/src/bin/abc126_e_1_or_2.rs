@@ -43,7 +43,7 @@ impl UnionFind {
         }
     }
 
-    pub fn group_count(&mut self) -> usize {
+    pub fn group_count(&self) -> usize {
         self.parent.iter().filter(|&x| *x == -1).count()
     }
 
@@ -61,7 +61,9 @@ impl UnionFind {
         let rx = self.find(x);
         let ry = self.find(y);
         if rx != ry {
+            // 要素が大きい方が勝って、要素が小さい方を吸収する
             if self.size[rx] < self.size[ry] {
+                // つまり、要素が小さい方の代表元の親を書き換える
                 self.parent[rx] = ry as isize;
                 self.size[ry] += self.size[rx];
             } else {
