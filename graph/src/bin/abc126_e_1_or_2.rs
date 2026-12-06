@@ -44,14 +44,13 @@ impl UnionFind {
     }
 
     pub fn group_count(&self) -> usize {
-        self.parent.iter().filter(|&x| *x == -1).count()
+        self.parent.iter().filter(|&x| *x == 1).count()
     }
 
     pub fn find(&mut self, x: usize) -> usize {
         if self.parent[x] == -1 {
             return x;
         }
-
         let root = self.find(self.parent[x] as usize);
         self.parent[x] = root as isize;
         root
