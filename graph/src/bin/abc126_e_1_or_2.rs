@@ -44,7 +44,7 @@ impl UnionFind {
     }
 
     pub fn group_count(&self) -> usize {
-        self.parent.iter().filter(|&x| *x == 1).count()
+        self.parent.iter().filter(|&x| *x == -1).count()
     }
 
     pub fn find(&mut self, x: usize) -> usize {
