@@ -7,11 +7,11 @@ https://qiita.com/e869120/items/eb50fdaece12be418faa
 `src/bin/<問題>.rs` に resolve() + テスト、ヒント先行、警告ゼロでコミット。
 AOJ の問題も AtCoder と同じくローカルで解く(resolve+テスト方式なので提出不要)。
 
-進捗: **7 / 100**(うち6問は過去の学習で解決済み)
+進捗: **8 / 100**(うち6問は過去の学習で解決済み)
 
 ## 全探索:全列挙
 - [x] 1. ITP1_7_B - How Many Ways? (AOJ) (seisen100/001_itp1_7_b_how_many_ways)
-- [ ] 2. ABC106 B - 105
+- [x] 2. ABC106 B - 105 (seisen100/002_abc106_b_105)
 - [ ] 3. ABC122 B - ATCoder
 - [ ] 4. パ研杯2019 C - カラオケ
 
