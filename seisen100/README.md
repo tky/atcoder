@@ -12,8 +12,8 @@ AOJ の問題も AtCoder と同じくローカルで解く(resolve+テスト方�
 ## 全探索:全列挙
 - [x] 1. ITP1_7_B - How Many Ways? (AOJ) (seisen100/001_itp1_7_b_how_many_ways)
 - [x] 2. ABC106 B - 105 (seisen100/002_abc106_b_105)
-- [ ] 3. ABC122 B - ATCoder
-- [ ] 4. パ研杯2019 C - カラオケ
+- [x] 3. ABC122 B - ATCoder
+- [x] 4. パ研杯2019 C - カラオケ
 
 ## 全探索:工夫して通り数を減らす全列挙
 - [ ] 5. ABC095 C - Half and Half
