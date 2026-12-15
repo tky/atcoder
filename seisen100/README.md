@@ -17,7 +17,7 @@ AOJ の問題も AtCoder と同じくローカルで解く(resolve+テスト方�
 
 ## 全探索:工夫して通り数を減らす全列挙
 - [x] 5. ABC095 C - Half and Half
-- [ ] 6. 三井住友信託銀行2019 D - Lucky PIN
+- [x] 6. 三井住友信託銀行2019 D - Lucky PIN
 - [ ] 7. JOI 2007 本選 3 - 最古の遺跡
 - [ ] 8. Square869120 #6 B - AtCoder Markets
 - [ ] 9. JOI 2008 予選 4 - 星座探し
