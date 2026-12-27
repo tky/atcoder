@@ -15,20 +15,30 @@ fn resolve(customers: &[(i64, i64)]) -> i64 {
     let starts: Vec<i64> = customers.iter().map(|&(s, _)| s).collect();
     let ends: Vec<i64> = customers.iter().map(|&(_, e)| e).collect();
 
-    let mut ans = i64::MAX;
-
-    for &s in starts.iter() {
-        for &e in ends.iter() {
-            let mut total = 0;
-            for &(a, b) in customers {
-                total += (a - s).abs();
-                total += (b - a).abs();
-                total += (e - b).abs();
-            }
-            ans = ans.min(total);
+    let mut total_from_start = i64::MAX;
+    for &s in &starts {
+        let mut total = 0;
+        for &(a, _) in customers {
+            total += (a - s).abs();
         }
+        total_from_start = total_from_start.min(total);
     }
-    ans
+
+    let mut total_to_end = i64::MAX;
+    for &e in &ends {
+        let mut total = 0;
+        for &(_, b) in customers {
+            total += (b - e).abs();
+        }
+        total_to_end = total_to_end.min(total);
+    }
+
+    let mut middle = 0;
+
+    for &(a, b) in customers {
+        middle += (b - a).abs();
+    }
+    middle + total_to_end + total_from_start
 }
 
 fn main() {
