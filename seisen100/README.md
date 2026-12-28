@@ -20,7 +20,7 @@ AOJ の問題も AtCoder と同じくローカルで解く(resolve+テスト方�
 - [x] 6. 三井住友信託銀行2019 D - Lucky PIN
 - [x] 7. JOI 2007 本選 3 - 最古の遺跡
 - [x] 8. Square869120 #6 B - AtCoder Markets
-- [ ] 9. JOI 2008 予選 4 - 星座探し
+- [x] 9. JOI 2008 予選 4 - 星座探し
 
 ## 全探索:ビット全探索
 - [ ] 10. ALDS_5_A - 総当たり (AOJ)
