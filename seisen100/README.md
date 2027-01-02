@@ -24,7 +24,7 @@ AOJ の問題も AtCoder と同じくローカルで解く(resolve+テスト方�
 
 ## 全探索:ビット全探索
 - [x] 10. ALDS_5_A - 総当たり (AOJ)
-- [ ] 11. ABC128 C - Switches
+- [x] 11. ABC128 C - Switches
 - [ ] 12. ABC002 D - 派閥
 - [ ] 13. JOI 2008 予選 5 - おせんべい
 - [ ] 14. Square869120 #4 B - Buildings are Colorful!
